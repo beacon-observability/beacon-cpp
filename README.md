@@ -28,7 +28,7 @@ No prebuilt binaries or package-index packages are published.
 - [Release prerequisites](beacon/RELEASING.md)
 - [Validation scope and evidence](beacon/VALIDATION.md)
 - [Original upstream README](README.upstream.md)
-- [Beacon product index](https://github.com/beacon-observability/beacon)
+- [Beacon Docs](https://beacon-observability.github.io/docs/)
 
 The adopted upstream baseline is **v1.30.0**. Its version numbers identify the
 upstream SDK, not a Beacon release. Existing OpenTelemetry CMake targets and
