@@ -15,7 +15,7 @@ using Clock                     = std::chrono::steady_clock;
 using Time                      = Clock::time_point;
 using Ms                        = std::chrono::milliseconds;
 using Inventory                 = std::vector<v1::Component>;
-inline constexpr char Version[] = "0.1.0-dev";
+inline constexpr char Version[] = "0.1.1";
 
 struct Options
 {

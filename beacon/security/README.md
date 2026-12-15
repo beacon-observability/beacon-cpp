@@ -1,6 +1,6 @@
 # Beacon Security for C++
 
-Development feature for explicitly instrumented Linux x86_64 applications.
+Opt-in feature for explicitly instrumented Linux x86_64 applications.
 Security is absent from the default build. The optional static library exports
 modeled findings and observed runtime dependencies independently of Trace and
 Logs. A finding describes a flow. It does not establish exploitability.
@@ -12,6 +12,7 @@ Use the [Debian 13 prerequisites](../INSTALL.md), plus `libssl-dev` and
 From the repository root run the following.
 
 ```sh
+# Git checkouts only. The release asset already includes the protocol sources.
 git submodule update --init --depth 1 third_party/opentelemetry-proto
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
   -DOTELCPP_WITH_STL=CXX17 -DOTELCPP_BUILD_TESTING=OFF -DOTELCPP_WITH_BENCHMARK=OFF \

@@ -45,9 +45,9 @@ int main(int argc, char **argv)
   batch.schedule_delay_millis = std::chrono::seconds(60);
   auto processor = sdk::BatchSpanProcessorFactory::Create(std::move(exporter), batch);
   auto resource = opentelemetry::sdk::resource::Resource::Create(
-      {{"service.name", "beacon-cpp-acceptance"}, {"service.version", "0.1.0"}});
+      {{"service.name", "beacon-cpp-acceptance"}, {"service.version", "0.1.1"}});
   auto provider = sdk::TracerProviderFactory::Create(std::move(processor), resource);
-  auto tracer = provider->GetTracer("beacon-cpp-acceptance", "0.1.0");
+  auto tracer = provider->GetTracer("beacon-cpp-acceptance", "0.1.1");
   auto root = tracer->StartSpan("request");
   opentelemetry::trace::StartSpanOptions child_options;
   child_options.parent = root->GetContext();
