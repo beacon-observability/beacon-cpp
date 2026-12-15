@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Minimal HTTP/2 gateway that rejects gRPC calls before they reach a service."""
+"""Minimal HTTP/2 gateway for gRPC media types and retryable statuses."""
 
 import socketserver
 import threading
@@ -13,7 +13,8 @@ from h2.events import RequestReceived, StreamEnded
 class Gateway(socketserver.ThreadingTCPServer):
     daemon_threads = True
 
-    def __init__(self, status):
+    def __init__(self, status, media=None):
+        self.media = media
         super().__init__(("127.0.0.1", 0), Handler)
         self.status = str(status)
         self.times = []
@@ -41,6 +42,12 @@ class Handler(socketserver.BaseRequestHandler):
                     assert b"grpc-timeout" in headers
                 if isinstance(event, StreamEnded):
                     self.server.times.append(time.monotonic())
+                    if self.server.media:
+                        conn.send_headers(event.stream_id, [
+                            (":status", "200"), ("content-type", self.server.media)])
+                        conn.send_data(event.stream_id, bytes(5))
+                        conn.send_headers(event.stream_id, [("grpc-status", "0")], end_stream=True)
+                        continue
                     conn.send_headers(event.stream_id, [
                         (":status", self.server.status), ("retry-after", "1"),
                         ("content-length", "0")], end_stream=True)

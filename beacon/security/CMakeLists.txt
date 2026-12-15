@@ -48,8 +48,19 @@ if(OTELCPP_INSTALL)
   configure_file(beacon-security-config.cmake.in beacon-security-config.cmake @ONLY)
   install(TARGETS beacon_security EXPORT beacon-security-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
   install(EXPORT beacon-security-targets NAMESPACE beacon:: DESTINATION ${dest})
-  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/beacon-security-config.cmake" spec.lock SHA256SUMS generated.sha256
-          DESTINATION ${dest})
+  # Ship the digests of this build. The checked-in lock describes the reference
+  # compiler used in CI, but a consumer may have another compatible protoc.
+  configure_file(provenance.cmake.in provenance.cmake @ONLY)
+  add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/spec.lock" "${CMAKE_CURRENT_BINARY_DIR}/generated.sha256"
+    COMMAND ${CMAKE_COMMAND} -Dprotoc=$<TARGET_FILE:protobuf::protoc>
+            -P "${CMAKE_CURRENT_BINARY_DIR}/provenance.cmake"
+    DEPENDS ${generated} spec.lock generated.sha256 "${CMAKE_CURRENT_BINARY_DIR}/provenance.cmake"
+    VERBATIM)
+  target_sources(beacon_security PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/spec.lock" "${CMAKE_CURRENT_BINARY_DIR}/generated.sha256")
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/beacon-security-config.cmake" SHA256SUMS
+                "${CMAKE_CURRENT_BINARY_DIR}/spec.lock" "${CMAKE_CURRENT_BINARY_DIR}/generated.sha256"
+          DESTINATION ${dest} COMPONENT beacon-security-provenance)
   install(DIRECTORY include/ DESTINATION include)
 endif()
 if(OTELCPP_BUILD_TESTING)

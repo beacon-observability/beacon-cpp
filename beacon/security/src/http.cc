@@ -251,7 +251,8 @@ class HttpTransport final : public Transport
         long version = 0;
         curl_easy_getinfo(easy.get(), CURLINFO_HTTP_VERSION, &version);
         if (version != CURL_HTTP_VERSION_2_0 ||
-            (type != "application/grpc" && type != "application/grpc+proto"))
+            (strcasecmp(type.c_str(), "application/grpc") != 0 &&
+             strcasecmp(type.c_str(), "application/grpc+proto") != 0))
           return reply;
         auto result = Unframe(transfer.rpc, transfer.body);
         if (result != Status::Accepted)

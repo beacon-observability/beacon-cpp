@@ -96,6 +96,8 @@ void Attributes(T &out, const opentelemetry::sdk::common::AttributeMap &attrs)
     std::transform(lower.begin(), lower.end(), lower.begin(),
                    [](unsigned char c) { return std::tolower(c); });
     if (lower == "process.command_args" || lower == "process.command_line" ||
+        lower == "process.command" || lower == "process.owner" ||
+        lower.find("apikey") != std::string::npos ||
         lower.find("password") != std::string::npos ||
         lower.find("authorization") != std::string::npos ||
         lower.find("token") != std::string::npos || lower.find("secret") != std::string::npos ||
@@ -103,7 +105,15 @@ void Attributes(T &out, const opentelemetry::sdk::common::AttributeMap &attrs)
         lower.find("api-key") != std::string::npos ||
         lower.find("credential") != std::string::npos || !SafeText(key))
       continue;
-    if (const auto *s = std::get_if<std::string>(&value); s && !SafeText(*s))
+    // Query strings may contain arbitrary or encoded credential names.
+    auto unsafe = [](const std::string &s) {
+      return !SafeText(s) ||
+             (s.find("://") != std::string::npos && s.find('?') != std::string::npos);
+    };
+    if (const auto *s = std::get_if<std::string>(&value); s && unsafe(*s))
+      continue;
+    if (const auto *items = std::get_if<std::vector<std::string>>(&value);
+        items && std::any_of(items->begin(), items->end(), unsafe))
       continue;
     auto *entry = out.add_attributes();
     entry->set_key(key);

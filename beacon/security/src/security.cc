@@ -283,15 +283,8 @@ struct Security::State : std::enable_shared_from_this<State>
       }
       if (batch.empty() || attempt == options.attempts || reply.status == Status::Failed)
         break;
-      if (reply.status == Status::Split)
-      {
-        if (batch.size() == 1)
-          break;
-        auto middle = batch.begin() + batch.size() / 2;
-        Deliver(channel, {batch.begin(), middle}, deadline, attempt + 1);
-        Deliver(channel, {middle, batch.end()}, deadline, attempt + 1);
-        return;
-      }
+      if (reply.status == Status::Split && batch.size() == 1)
+        break;
       thread_local std::mt19937 random(std::random_device{}());
       backoff     = std::min(backoff, options.backoff);
       auto jitter = Ms(std::uniform_int_distribution<int64_t>(0, backoff.count())(random));
@@ -303,6 +296,14 @@ struct Security::State : std::enable_shared_from_this<State>
       std::unique_lock<std::mutex> lock(mutex);
       if (changed.wait_until(lock, now + wait, [&] { return abandoned; }))
         return;
+      if (reply.status == Status::Split)
+      {
+        lock.unlock();
+        auto middle = batch.begin() + batch.size() / 2;
+        Deliver(channel, {batch.begin(), middle}, deadline, attempt + 1);
+        Deliver(channel, {middle, batch.end()}, deadline, attempt + 1);
+        return;
+      }
     }
     for (auto &e : batch)
       Complete(channel, e, false);

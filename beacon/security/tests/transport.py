@@ -101,7 +101,7 @@ def http_server(plan, secure):
             status = {"quota": 429, "busy": 503, "split": 413, "permanent": 400,
                       "empty": 204, "unavailable": 503, "backoff": 503}.get(action, 200)
             self.send_response(status)
-            if action in ("quota", "busy", "backoff"):
+            if action in ("quota", "busy", "backoff", "split"):
                 self.send_header("Retry-After", "1")
             media = "text/plain" if action == "media" else "application/x-protobuf"
             self.send_header("Content-Type", media)
@@ -257,7 +257,11 @@ def run(action, expected, *, secure=False, sbom=False, command="normal", **setti
         if action == "partial":
             assert len(calls) == 2 and list(calls[1][0].findings) == [calls[0][0].findings[0]]
             assert calls[1][1] - calls[0][1] >= .055
+        elif action == "split" and expected == failure:
+            assert len(calls) == 1
         elif action == "split":
+            if mode == "http":
+                assert calls[1][1] - calls[0][1] >= .95
             assert [len(r.findings) for r, _ in calls] == [3, 1, 2]
             assert [f for r, _ in calls[1:] for f in r.findings] == list(calls[0][0].findings)
         elif action in ("busy", "quota"):
@@ -323,6 +327,9 @@ if mode == "grpc":
 run("bad", failure)
 run("permanent", failure)
 run("split", success)
+run("split", failure, RETRY_MAX_ATTEMPTS=1)
+if mode == "http":
+    run("split", failure, RETRY_MAX_ELAPSED_MS=600)
 run("quota", success)
 run("busy", success)
 run("unavailable", failure)
@@ -335,6 +342,13 @@ if mode == "http":
     run("trickle", failure, RETRY_MAX_ELAPSED_MS=130)
 else:
     from gateway import Gateway
+
+    for media in ("Application/Grpc", "application/GRPC+PROTO"):
+        with Gateway(200, media) as gateway:
+            env = environment(gateway.server_address[1])
+            env["BEACON_SECURITY_SBOM_ENABLED"] = "false"
+            output = subprocess.check_output([probe], env=env, timeout=5, text=True)
+            assert output.startswith("3 3 0 0 "), output
 
     for status in (429, 503):
         with Gateway(status) as gateway:

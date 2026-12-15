@@ -176,11 +176,20 @@ TEST(Wire, StructuralInputs)
   auto resource = Resource::Create({{"service.name", "demo"},
                                     {"process.command_line", "sensitive"},
                                     {"api.key", "sensitive"},
+                                    {"apiKey", "sensitive"},
+                                    {"process.owner", "sensitive"},
+                                    {"process.command", "sensitive"},
+                                    {"service.url", "https://host/path?token=sensitive"},
                                     {"vcs.repository.url.full", "https://sensitive@host/"}});
   opentelemetry::sdk::common::AttributeMap attributes;
   attributes["values"]  = std::vector<int64_t>{0, 1};
   attributes["enabled"] = false;
+  attributes["apikey"]  = std::string("sensitive");
+  attributes["url"]     = std::string("https://host/?key=sensitive");
+  attributes["urls"]    = std::vector<std::string>{"safe", "https://host/path?t=sensitive"};
   auto ctx              = Context(resource, attributes);
+  EXPECT_EQ(attributes.size(), 5);
+  EXPECT_EQ(resource.GetAttributes().count("apiKey"), 1);
   EXPECT_EQ(ctx.SerializeAsString().find("sensitive"), std::string::npos);
   EXPECT_EQ(ctx.scope().attributes_size(), 2);
   Observation o;
