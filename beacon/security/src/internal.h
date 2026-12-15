@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include <google/protobuf/io/coded_stream.h>
+#include <algorithm>
 #include <atomic>
 #include <map>
 #include <mutex>
@@ -31,8 +32,28 @@ Options Configure();
 std::string Id();
 std::string ProcessId();
 int64_t Now();
+
+// Anchor once per process instance. Wall-clock adjustments after the first
+// sample cannot reorder snapshots, even when the steady clock has coarse ticks.
+struct CollectionClock
+{
+  Time origin{};
+  int64_t anchor = 0, last = 0;
+  int64_t Next(Time steady, int64_t wall)
+  {
+    if (!last)
+    {
+      origin = steady;
+      anchor = wall;
+    }
+    auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(steady - origin);
+    last         = std::max<int64_t>(last + 1, anchor + elapsed.count());
+    return last;
+  }
+};
 v1::ExportContext Context(const opentelemetry::sdk::resource::Resource &,
-                          const opentelemetry::sdk::common::AttributeMap &);
+                          const opentelemetry::sdk::common::AttributeMap &,
+                          const AttributePolicy & = {});
 std::string Fingerprint(const std::string &app, const std::string &language, const Observation &);
 v1::Finding Capture(const Observation &, const v1::ExportContext &, const std::string &instance);
 bool Valid(const v1::Finding &);

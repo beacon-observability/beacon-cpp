@@ -57,12 +57,14 @@ int main(int argc, char **argv)
   auto resource = sdk::resource::Resource::Create({{"service.name", "probe"},
                                                    {"process.command_args", "private-value"},
                                                    {"process.command_line", "private-value"},
+                                                   {"label", "private-value"},
                                                    {"count", int64_t{41}}});
   sdk::trace::TracerProvider provider(std::vector<std::unique_ptr<sdk::trace::SpanProcessor>>{},
                                       resource);
   sdk::common::AttributeMap scope;
   scope["tested"] = true;
-  Security client(resource, scope);
+  scope["operator"] = std::string("private-value");
+  Security client(resource, scope, {{"count"}, {"tested"}});
   Observation o;
   o.rule = "path_traversal";
   o.sink = {"lookup", "file_path", "demo.cc:lookup", "read", "source", ""};
@@ -90,7 +92,26 @@ int main(int argc, char **argv)
     for (int i = 0; i < 100; ++i)
       client.Report(o);
   }
-  if (mode == "cancel" || mode == "pressure")
+  if (mode == "rescan")
+  {
+    // The next periodic publication stalls while the original findings finish.
+    if (!client.Flush(2400ms) || client.Inspect().scans < 2 || client.Inspect().sbom.accepted != 1)
+      return 7;
+    client.Shutdown(100ms);
+  }
+  else if (mode == "watermark")
+  {
+    std::thread later([&] {
+      std::this_thread::sleep_for(100ms);
+      client.Report(o);
+    });
+    bool flushed = client.Flush(900ms);
+    later.join();
+    if (!flushed || client.Inspect().findings.accepted != 3)
+      return 5;
+    client.Shutdown(150ms);
+  }
+  else if (mode == "cancel" || mode == "pressure")
   {
     client.Flush(120ms);
     auto start = Clock::now();
@@ -105,6 +126,9 @@ int main(int argc, char **argv)
     client.Flush(5s);
     client.Shutdown(1s);
   }
+  // A timed-out shutdown cancels once, but callers can still wait for worker exit.
+  if (!client.Shutdown(2s) || !client.Shutdown(0ms))
+    return 6;
   auto d  = client.Inspect();
   auto &f = d.findings;
   std::cout << f.admitted << " " << f.accepted << " " << f.lost << " " << f.refused << " "

@@ -1,5 +1,26 @@
 include(CMakeFindDependencyMacro)
 find_dependency(opentelemetry-cpp CONFIG)
+# The archive exposes SDK types in its public constructor. Check the actual
+# imported targets, including when the consumer already found another SDK.
+get_target_property(_beacon_defs opentelemetry-cpp::api INTERFACE_COMPILE_DEFINITIONS)
+get_target_property(_beacon_sdk_type opentelemetry-cpp::trace TYPE)
+set(_beacon_abi "${_beacon_defs}")
+list(FILTER _beacon_abi INCLUDE REGEX "^OPENTELEMETRY_ABI_VERSION_NO=")
+list(FILTER _beacon_defs INCLUDE REGEX "^OPENTELEMETRY_STL_VERSION=")
+if(NOT _beacon_abi STREQUAL "OPENTELEMETRY_ABI_VERSION_NO=1"
+   OR NOT _beacon_defs STREQUAL "OPENTELEMETRY_STL_VERSION=2017"
+   OR NOT _beacon_sdk_type STREQUAL "STATIC_LIBRARY")
+  set(beacon-security_FOUND FALSE)
+  set(beacon-security_NOT_FOUND_MESSAGE
+      "Beacon Security requires OpenTelemetry ABI v1, C++17 STL and a static SDK")
+endif()
+unset(_beacon_abi)
+unset(_beacon_defs)
+unset(_beacon_sdk_type)
+if(DEFINED beacon-security_FOUND AND NOT beacon-security_FOUND)
+  return()
+endif()
+
 find_dependency(Threads)
 find_dependency(Protobuf 3.15)
 find_dependency(CURL 7.80)

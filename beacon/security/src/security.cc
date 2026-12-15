@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <algorithm>
 #include <condition_variable>
+#include <future>
 #include <list>
 #include <random>
 #include <thread>
@@ -20,6 +21,8 @@ struct Channel
     T event;
     size_t bytes;
     Time queued;
+    uint64_t sequence;
+    bool boundary = false;
   };
   std::list<Item> queue;
   std::unique_ptr<Transport> transport;
@@ -27,6 +30,13 @@ struct Channel
   // Includes records held by the worker until its terminal accounting.
   size_t pending = 0, bytes = 0;
   Counts counts;
+  // One FIFO worker per channel. Keep the earliest sequence in flight until
+  // all partial retries and splits in that batch have reached a terminal state.
+  uint64_t active = 0;
+  bool Passed(uint64_t target) const
+  {
+    return (!active || active > target) && (queue.empty() || queue.front().sequence > target);
+  }
   void Admit(std::list<Item> &items, size_t size)
   {
     counts.admitted += items.size();
@@ -57,6 +67,15 @@ std::unique_ptr<Transport> Open(Options &o, const std::string &url)
   }
 }
 
+// ProcessId is shared by all Security clients in this process.
+int64_t CollectionTime()
+{
+  static std::mutex mutex;
+  static CollectionClock clock;
+  std::lock_guard<std::mutex> lock(mutex);
+  return clock.Next(Clock::now(), Now());
+}
+
 Time Deadline(Ms timeout)
 {
   return Clock::now() + std::clamp(timeout, Ms::zero(), Ms(86400000));
@@ -73,8 +92,23 @@ struct Security::State : std::enable_shared_from_this<State>
   Channel<v1::SbomSnapshot> sbom;
   std::mutex mutex;
   std::condition_variable changed;
-  bool closing = false, abandoned = false, scanning = false;
-  size_t workers = 0, flushing = 0;
+  bool closing = false, abandoned = false;
+  uint64_t scans_started = 0, scans_finished = 0, flush_until = 0;
+
+  struct Worker
+  {
+    std::thread thread;
+    std::shared_future<void> exited;
+    ~Worker()
+    {
+      // Only possible if the facade was destroyed after a timeout. Its
+      // workers retain State until their last access. No successful Shutdown
+      // takes this path.
+      if (thread.joinable())
+        thread.detach();
+    }
+  };
+  std::list<Worker> workers;
 
   explicit State(v1::ExportContext ctx)
       : context(std::move(ctx)), context_size(Embedded(context.ByteSizeLong()))
@@ -92,22 +126,23 @@ struct Security::State : std::enable_shared_from_this<State>
     // Each worker retains State until it exits. A blocked OS lookup or loader
     // lock can outlive the caller's deadline without referencing the facade.
     auto launch = [this](auto run) {
-      std::thread([self = shared_from_this(), run] {
-        try
-        {
-          run();
-        }
-        catch (...)
-        {
-          std::lock_guard<std::mutex> guard(self->mutex);
-          self->diagnostics.configuration_error = true;
-          self->Abandon();
-        }
-        std::lock_guard<std::mutex> guard(self->mutex);
-        --self->workers;
-        self->changed.notify_all();
-      }).detach();
-      ++workers;
+      std::promise<void> exit;
+      auto &worker  = workers.emplace_back();
+      worker.exited = exit.get_future();
+      worker.thread =
+          std::thread([self = shared_from_this(), run, exit = std::move(exit)]() mutable {
+            exit.set_value_at_thread_exit();
+            try
+            {
+              run();
+            }
+            catch (...)
+            {
+              std::lock_guard<std::mutex> guard(self->mutex);
+              self->diagnostics.configuration_error = true;
+              self->Abandon();
+            }
+          });
     };
     if (findings.transport)
       launch([this] { Work(findings); });
@@ -115,7 +150,7 @@ struct Security::State : std::enable_shared_from_this<State>
       launch([this] { Work(sbom); });
     if (options.inventory)
     {
-      scanning = true;
+      ++scans_started;
       launch([this] { Collect(); });
     }
   }
@@ -151,7 +186,7 @@ struct Security::State : std::enable_shared_from_this<State>
       return;
     }
     std::list<Channel<v1::Finding>::Item> entry;
-    entry.push_back({std::move(f), size, Clock::now()});
+    entry.push_back({std::move(f), size, Clock::now(), findings.counts.admitted + 1});
     findings.Admit(entry, size);
     changed.notify_all();
   }
@@ -162,10 +197,10 @@ struct Security::State : std::enable_shared_from_this<State>
     std::unique_lock<std::mutex> lock(mutex);
     while (!closing)
     {
-      scanning = true;
+      const auto generation = scans_started;
       lock.unlock();
       auto start  = Clock::now();
-      int64_t now = Now();
+      int64_t now = CollectionTime();
       try
       {
         auto items = Scan();
@@ -180,7 +215,7 @@ struct Security::State : std::enable_shared_from_this<State>
           {
             auto size = context_size + Embedded(part.ByteSizeLong());
             bytes += size;
-            batch.push_back({std::move(part), size, start});
+            batch.push_back({std::move(part), size, start, generation});
           }
         }
         lock.lock();
@@ -206,11 +241,12 @@ struct Security::State : std::enable_shared_from_this<State>
           lock.lock();
         ++diagnostics.scan_errors;
       }
-      scanning = false;
+      scans_finished = generation;
       changed.notify_all();
-      changed.wait_for(lock, options.refresh, [this] { return closing; });
+      if (!changed.wait_for(lock, options.refresh, [this] { return closing; }))
+        ++scans_started;
     }
-    scanning = false;
+    scans_finished = scans_started;
     changed.notify_all();
   }
 
@@ -321,12 +357,14 @@ struct Security::State : std::enable_shared_from_this<State>
       if constexpr (std::is_same_v<T, v1::Finding>)
       {
         changed.wait_until(lock, channel.queue.front().queued + options.flush, [&] {
-          return closing || flushing || channel.queue.size() >= options.events ||
+          return closing || channel.queue.front().sequence <= flush_until ||
+                 channel.queue.size() >= options.events ||
                  context_size + channel.bytes >= options.bytes;
         });
         if (channel.queue.empty())
           return;
       }
+      channel.active = channel.queue.front().sequence;
       std::vector<T> batch;
       size_t bytes = context_size;
       while (!channel.queue.empty() && batch.size() < options.events)
@@ -336,13 +374,18 @@ struct Security::State : std::enable_shared_from_this<State>
           break;
         bytes += item.bytes;
         batch.push_back(std::move(item.event));
+        bool boundary = item.boundary;
         channel.queue.pop_front();
+        if (boundary)
+          break;
         if constexpr (std::is_same_v<T, v1::SbomSnapshot>)
           break;
       }
       lock.unlock();
       Deliver(channel, std::move(batch), Clock::now() + options.elapsed);
       lock.lock();
+      channel.active = 0;
+      changed.notify_all();
     }
   }
 
@@ -358,31 +401,54 @@ struct Security::State : std::enable_shared_from_this<State>
     changed.notify_all();
   }
 
-  bool Wait(Time until, bool shutdown)
+  bool Flush(Time until)
   {
     std::unique_lock<std::mutex> lock(mutex);
-    if (shutdown)
-      closing = true;
-    ++flushing;
+    const auto target = findings.counts.admitted;
+    const auto scan   = scans_started;
+    flush_until       = target;
+    if (!findings.queue.empty())
+      findings.queue.back().boundary = true;
     changed.notify_all();
-    bool done = changed.wait_until(lock, until, [&] {
-      return shutdown ? workers == 0 : (!scanning && !findings.pending && !sbom.pending);
-    });
-    --flushing;
-    if (!done && shutdown)
-      Abandon();
-    return done && !abandoned;
+    return changed.wait_until(lock, until, [&] {
+      return abandoned || (findings.Passed(target) && scans_finished >= scan && sbom.Passed(scan));
+    }) && !abandoned;
+  }
+
+  bool Shutdown(Time until)
+  {
+    std::unique_lock<std::mutex> lock(mutex);
+    closing = true;
+    changed.notify_all();
+    // The list is fixed after Start. Wait without holding the state mutex so
+    // workers can finish, including their thread-local destructors. Only the
+    // join itself is serialized between concurrent shutdown callers.
+    for (auto &worker : workers)
+    {
+      lock.unlock();
+      auto status = worker.exited.wait_until(until);
+      lock.lock();
+      if (status != std::future_status::ready)
+      {
+        Abandon();
+        return false;
+      }
+      if (worker.thread.joinable())
+        worker.thread.join();
+    }
+    return true;
   }
 };
 
 Security::Security(const opentelemetry::sdk::resource::Resource &resource,
-                   const opentelemetry::sdk::common::AttributeMap &scope)
+                   const opentelemetry::sdk::common::AttributeMap &scope,
+                   const AttributePolicy &policy)
 {
   try
   {
     if (!Enabled())
       return;
-    state_ = std::make_shared<State>(Context(resource, scope));
+    state_ = std::make_shared<State>(Context(resource, scope, policy));
     state_->Start();
   }
   catch (...)
@@ -426,10 +492,10 @@ Diagnostics Security::Inspect() const
 
 bool Security::Flush(Ms timeout) noexcept
 {
-  return !state_ || state_->Wait(Deadline(timeout), false);
+  return !state_ || state_->Flush(Deadline(timeout));
 }
 bool Security::Shutdown(Ms timeout) noexcept
 {
-  return !state_ || state_->Wait(Deadline(timeout), true);
+  return !state_ || state_->Shutdown(Deadline(timeout));
 }
 }  // namespace beacon::security

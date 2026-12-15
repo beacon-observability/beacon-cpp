@@ -44,6 +44,13 @@ cmake --build "$out" --parallel "$jobs"
 cmake --install "$out" --prefix "$prefix"
 if [[ $security = ON ]]; then
   cmp beacon/security/spec.lock "$prefix/lib/cmake/beacon-security/spec.lock"
+  if cmake -S beacon/security/example -B "$consumer-abi2" -DCMAKE_PREFIX_PATH="$prefix" \
+      -DCMAKE_PROJECT_INCLUDE="$PWD/beacon/security/tests/incompatible-sdk.cmake" \
+      -G Ninja >"$consumer-abi2.log" 2>&1; then
+    echo "Security incorrectly accepted an ABI v2 SDK" >&2
+    exit 1
+  fi
+  grep -q 'requires OpenTelemetry ABI v1' "$consumer-abi2.log"
   cmake -S beacon/security/example -B "$consumer" -DCMAKE_PREFIX_PATH="$prefix" \
     -DCMAKE_BUILD_TYPE=Release -G Ninja
   cmake --build "$consumer"

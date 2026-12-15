@@ -88,10 +88,16 @@ void Attribute(v1::AttributeValue &out, const T &v)
 }
 
 template <class T>
-void Attributes(T &out, const opentelemetry::sdk::common::AttributeMap &attrs)
+void Attributes(T &out,
+                const opentelemetry::sdk::common::AttributeMap &attrs,
+                const std::set<std::string> &approved,
+                const std::set<std::string> &extra)
 {
   for (const auto &[key, value] : attrs)
   {
+    if ((!approved.count(key) && !extra.count(key)) ||
+        std::holds_alternative<std::vector<uint8_t>>(value))
+      continue;
     auto lower = key;
     std::transform(lower.begin(), lower.end(), lower.begin(),
                    [](unsigned char c) { return std::tolower(c); });
@@ -152,7 +158,8 @@ int64_t Now()
 }
 
 v1::ExportContext Context(const opentelemetry::sdk::resource::Resource &resource,
-                          const opentelemetry::sdk::common::AttributeMap &scope)
+                          const opentelemetry::sdk::common::AttributeMap &scope,
+                          const AttributePolicy &policy)
 {
   v1::ExportContext ctx;
   auto *producer = ctx.mutable_producer();
@@ -162,8 +169,13 @@ v1::ExportContext Context(const opentelemetry::sdk::resource::Resource &resource
   producer->set_implementation_version(Version);
   ctx.mutable_scope()->set_name("io.beacon.security");
   ctx.mutable_scope()->set_version(Version);
-  Attributes(*ctx.mutable_scope(), scope);
-  Attributes(*ctx.mutable_resource(), resource.GetAttributes());
+  static const std::set<std::string> identity = {
+      "service.name",         "service.namespace",      "service.version",
+      "service.instance.id",  "deployment.environment", "deployment.environment.name",
+      "telemetry.sdk.name",   "telemetry.sdk.language", "telemetry.sdk.version",
+      "process.runtime.name", "process.runtime.version"};
+  Attributes(*ctx.mutable_scope(), scope, {}, policy.scope);
+  Attributes(*ctx.mutable_resource(), resource.GetAttributes(), identity, policy.resource);
   return ctx;
 }
 

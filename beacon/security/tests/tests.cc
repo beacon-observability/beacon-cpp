@@ -175,6 +175,7 @@ TEST(Wire, StructuralInputs)
 {
   auto resource = Resource::Create({{"service.name", "demo"},
                                     {"process.command_line", "sensitive"},
+                                    {"operator", "sensitive"},
                                     {"api.key", "sensitive"},
                                     {"apiKey", "sensitive"},
                                     {"process.owner", "sensitive"},
@@ -182,16 +183,37 @@ TEST(Wire, StructuralInputs)
                                     {"service.url", "https://host/path?token=sensitive"},
                                     {"vcs.repository.url.full", "https://sensitive@host/"}});
   opentelemetry::sdk::common::AttributeMap attributes;
+  attributes["label"]  = std::string("sensitive");
+  attributes["opaque"] = std::vector<uint8_t>{1, 2, 3};
+  auto defaults        = Context(resource, attributes);
+  EXPECT_EQ(defaults.scope().attributes_size(), 0);
+  EXPECT_EQ(defaults.SerializeAsString().find("sensitive"), std::string::npos);
   attributes["values"]  = std::vector<int64_t>{0, 1};
   attributes["enabled"] = false;
   attributes["apikey"]  = std::string("sensitive");
   attributes["url"]     = std::string("https://host/?key=sensitive");
   attributes["urls"]    = std::vector<std::string>{"safe", "https://host/path?t=sensitive"};
-  auto ctx              = Context(resource, attributes);
-  EXPECT_EQ(attributes.size(), 5);
+  AttributePolicy policy{{"apiKey", "process.owner", "service.url", "vcs.repository.url.full"},
+                         {"values", "enabled", "opaque", "apikey", "url", "urls"}};
+  auto ctx = Context(resource, attributes, policy);
+  EXPECT_EQ(attributes.size(), 7);
   EXPECT_EQ(resource.GetAttributes().count("apiKey"), 1);
   EXPECT_EQ(ctx.SerializeAsString().find("sensitive"), std::string::npos);
-  EXPECT_EQ(ctx.scope().attributes_size(), 2);
+  ASSERT_EQ(ctx.scope().attributes_size(), 2);
+  for (const auto &entry : ctx.scope().attributes())
+  {
+    if (entry.key() == "values")
+      EXPECT_EQ(entry.value().array_value().values_size(), 2);
+    else
+    {
+      EXPECT_EQ(entry.key(), "enabled");
+      EXPECT_TRUE(entry.value().has_bool_value());
+      EXPECT_FALSE(entry.value().bool_value());
+    }
+  }
+  EXPECT_TRUE(std::any_of(defaults.resource().attributes().begin(),
+                          defaults.resource().attributes().end(),
+                          [](const auto &entry) { return entry.key() == "service.name"; }));
   Observation o;
   o.rule       = "custom";
   o.sources    = {{"parameter", "id", 0}};
@@ -254,7 +276,13 @@ TEST(Inventory, Partitions)
     d.set_name(std::string(100, 'x') + std::to_string(++n));
   auto hash  = Hash(items);
   auto limit = Embedded(ctx.ByteSizeLong()) + Embedded(empty.front().ByteSizeLong()) + 145;
-  auto parts = Partition(items, ctx, "instance", 1, hash, limit);
+  CollectionClock clock;
+  auto start     = Clock::now();
+  auto first     = clock.Next(start, 9000);
+  auto timestamp = clock.Next(start + 10ns, 1000);
+  EXPECT_EQ(timestamp, first + 10);
+  EXPECT_GT(clock.Next(start + 10ns, 900), timestamp);
+  auto parts = Partition(items, ctx, "instance", timestamp, hash, limit);
   ASSERT_EQ(parts.size(), items.size());
   std::set<std::string> ids;
   for (size_t i = 0; i < parts.size(); ++i)
@@ -265,6 +293,7 @@ TEST(Inventory, Partitions)
     *request.mutable_context()  = ctx;
     *request.mutable_snapshot() = s;
     EXPECT_LE(request.ByteSizeLong(), limit);
+    EXPECT_EQ(s.time_unix_nano(), timestamp);
     EXPECT_EQ(s.collection_id(), parts.front().collection_id());
     EXPECT_EQ(s.part_count(), parts.size());
     EXPECT_EQ(s.part_index(), i);

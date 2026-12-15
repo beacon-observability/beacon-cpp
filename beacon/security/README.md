@@ -55,9 +55,15 @@ be `unknown`, `suspected` or `no_evidence`. The reason is a machine label of up
 to 128 ASCII letters, digits, underscores, periods or hyphens. Sampling omits
 source details after fingerprinting. Limit models to 256 sources and 4096 bytes
 per label. Do not supply dynamic request values, secrets, SQL or script text.
-Security omits command-line attributes, credential-bearing URLs and common
-secret keys from its Resource and scope copies. Arbitrary application labels
-remain the integrator's responsibility.
+By default, the Security copy includes only Resource service name, namespace,
+version and instance ID, deployment environment, telemetry SDK name, language
+and version, and process runtime name and version. The Security scope keeps
+its name and version without copying any application attributes. To include
+reviewed structural attributes, pass an explicit third argument, for example
+`Security client(resource, scope, AttributePolicy{{"region"}, {"tested"}});`.
+The sets select Resource and scope keys independently and preserve their types.
+Opaque bytes, command lines, credential-bearing URLs and common secret keys
+remain excluded. The host Resource and scope are never changed.
 
 ## Configuration
 
@@ -143,11 +149,19 @@ retain the original IDs. Both retry hints and elapsed deadlines apply.
 Malformed partial replies fail the remaining batch.
 
 Use `Flush(timeout)` before `Shutdown(timeout)` to wait for an initial scan.
+Flush includes findings admitted at entry and all parts of scans started by
+then. Later reports and scans cannot extend that wait. Collection timestamps
+use a wall-clock anchor and steady elapsed time, increase within the instance
+and stay identical across all parts of one snapshot.
 Shutdown stops admission and scanning and drains queued work until its deadline.
 On timeout it cancels further attempts and accounts outstanding work once.
 OS name resolution and loader locks can outlive caller shutdown. Workers retain
 their own state, poll cancellation and check expiry before HTTP transmission.
-The destructor provides a one-second fallback. No application provider is closed.
+Only a true return from `Shutdown` confirms that all workers have exited and
+been joined. If it times out, keep the client and module alive and call it
+again. Destroy the stopped client before unloading the module. The destructor's
+one-second fallback alone does not guarantee safe unloading. No application
+provider is closed.
 `Inspect()` returns local IDs, inventory hash, scan, filtering and configuration
 diagnostics. Per signal, refused counts failed admission, lost counts terminal
 loss after admission, and accepted reflects receiver acknowledgement. None of

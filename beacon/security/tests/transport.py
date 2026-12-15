@@ -61,12 +61,20 @@ class Plan:
                 response.partial_success.rejected_events = len(rejected)
             return "ok", response
         assert b"private-value" not in request.SerializeToString()
+        if self.action == "rescan":
+            if not signal:
+                time.sleep(1.5)
+            elif len(calls) > 1:
+                time.sleep(2)
+                return "ok", response
         if signal:
             if self.action == "stall":
                 assert self.unblock.wait(2)
             assert not self.receiver.receive(request)
             return "ok", response
         self.unblock.set()
+        if self.action == "watermark":
+            time.sleep(.35 if len(calls) == 1 else 1.3)
         if self.action in ("cancel", "headers"):
             time.sleep(0.6)
         if len(calls) == 1 or self.action == "unavailable":
@@ -270,6 +278,8 @@ def run(action, expected, *, secure=False, sbom=False, command="normal", **setti
                 assert calls[1][1] - calls[0][1] >= .95
         elif action == "unavailable":
             assert len(calls) == 3
+        elif action == "watermark":
+            assert [len(r.findings) for r, _ in calls] == [3, 1]
         elif action == "plain":
             assert [len(r.findings) for r, _ in calls] == [2, 1]
         else:
@@ -300,6 +310,15 @@ if len(sys.argv) == 6:
 fixtures()
 success, failure = (3, 3, 0, 0), (3, 0, 3, 0)
 run("ok", success, secure=True, sbom=True)
+
+plan = Plan("rescan")
+with server(plan, False) as port:
+    env = environment(port)
+    env["BEACON_SECURITY_SBOM_REFRESH_SECONDS"] = "1"
+    env["BEACON_SECURITY_SBOM_RESEND_INTERVAL_SECONDS"] = "1"
+    output = subprocess.check_output([probe, "rescan"], env=env, text=True, timeout=6)
+    assert output.startswith("3 3 0 0 1 1 "), output
+    assert len(plan.calls[1]) == 2
 
 # A TLS peer accepting TCP without completing the handshake cannot consume
 # more than the operation budget or trigger a late plaintext fallback.
@@ -333,6 +352,7 @@ if mode == "http":
 run("quota", success)
 run("busy", success)
 run("unavailable", failure)
+run("watermark", (4, 3, 1, 0), command="watermark", BATCH_FLUSH_INTERVAL_MS=20)
 run("backoff", failure, command="cancel")
 run("cancel", failure, command="cancel")
 run("cancel", (8, 0, 8, 95), command="pressure", QUEUE_SIZE=8)
@@ -366,6 +386,8 @@ with server(plan, False) as port:
     parts = [req.snapshot for req, _ in plan.calls[1]]
     assert len(parts) > 2 and {p.collection_id for p in parts} == set(fields[1:3])
     assert len(parts) == len({p.event_id for p in parts})
+    times = [{p.time_unix_nano for p in parts if p.collection_id == ident} for ident in fields[1:3]]
+    assert all(len(group) == 1 for group in times) and min(times[0]) < min(times[1])
     assert all(req.ByteSize() <= 660 for req, _ in plan.calls[1])
     assert any(d.name == "libbeacon_test_image.so" for p in parts for d in p.dependencies)
     final = plan.receiver.inventory

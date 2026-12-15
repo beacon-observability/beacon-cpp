@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -54,12 +55,20 @@ struct Diagnostics
   std::string last_event_id, instance_id, inventory_hash, last_collection_id;
 };
 
+// Extra, reviewed structural labels, matched exactly and independently.
+// Credential filters and the exclusion of opaque byte strings always apply.
+struct AttributePolicy
+{
+  std::set<std::string> resource, scope;
+};
+
 class Security final
 {
 public:
   // Reads BEACON_SECURITY_* once. Disabled by default. No global provider changes.
   explicit Security(const opentelemetry::sdk::resource::Resource &resource,
-                    const opentelemetry::sdk::common::AttributeMap &scope_attributes = {});
+                    const opentelemetry::sdk::common::AttributeMap &scope_attributes = {},
+                    const AttributePolicy &policy                                    = {});
   ~Security();
   Security(const Security &)            = delete;
   Security &operator=(const Security &) = delete;
@@ -70,6 +79,8 @@ public:
   // Waits for previously admitted work, including any current inventory scan.
   // Completion includes terminal failures. Check Inspect() for losses.
   bool Flush(std::chrono::milliseconds timeout) noexcept;
+  // True confirms all workers have been joined. After false, retry Shutdown
+  // before unloading the SDK. Inspect() reports delivery losses separately.
   bool Shutdown(std::chrono::milliseconds timeout) noexcept;
 
 private:
