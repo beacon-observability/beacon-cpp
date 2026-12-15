@@ -24,7 +24,7 @@ for line in args.collector.read_text().splitlines():
                 if span["traceId"] != trace_id:
                     continue
                 assert attrs["service.name"]["stringValue"] == "beacon-cpp-acceptance"
-                assert attrs["service.version"]["stringValue"] == "0.1.0"
+                assert attrs["service.version"]["stringValue"] == "0.1.1"
                 assert scope["scope"]["name"] == "beacon-cpp-acceptance"
                 assert int(span["endTimeUnixNano"]) >= int(span["startTimeUnixNano"]) > 0
                 assert re.fullmatch(r"[0-9a-f]{16}", span["spanId"])
