@@ -724,6 +724,11 @@ if(OTELCPP_BUILD_DLL)
   add_definitions(-DOPENTELEMETRY_BUILD_EXPORT_DLL)
 endif()
 
+option(BEACON_SECURITY "Build the opt-in Beacon Security SDK" OFF)
+if(BEACON_SECURITY AND OTELCPP_WITH_API_ONLY)
+  message(FATAL_ERROR "Beacon Security requires the trace SDK")
+endif()
+
 add_subdirectory(api)
 
 if(NOT OTELCPP_WITH_API_ONLY)
@@ -732,6 +737,9 @@ if(NOT OTELCPP_WITH_API_ONLY)
   endif()
 
   add_subdirectory(sdk)
+  if(BEACON_SECURITY)
+    add_subdirectory(beacon/security)
+  endif()
   add_subdirectory(ext)
   add_subdirectory(exporters)
   if(OTELCPP_WITH_RESOURCE_DETECTORS_PREVIEW)

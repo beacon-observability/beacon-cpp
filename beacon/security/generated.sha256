@@ -1,0 +1,8 @@
+7d46e4d0abe395a8cbdaa834e158d3a374e3c35a0463361a195d8d66ab8c629c  beacon/security/v1/common.pb.cc
+308a9d244ffd8698172216fa5bf7f13e7b2dc1c78e5fc18acc662f92025ba4b9  beacon/security/v1/common.pb.h
+39872c992d7713f9d843a33c56b529553defbe3808662b6cf0a74d148a8f42f0  beacon/security/v1/export.pb.cc
+c0b29ef48ce00992035d593f69a12220bbc514fb409ca3864ee108f5a1d114e1  beacon/security/v1/export.pb.h
+7994680e04e988cef5be41955d62435897689850e902cbf6a1374878cc19595c  beacon/security/v1/finding.pb.cc
+94a498dcdb06aceacb2b098e406a2b398bb676663f422088ccc29fcdb2c3a322  beacon/security/v1/finding.pb.h
+9caf7967b175fdaa2bff91a682cba7be8bdb55d31c5a563d977159c01f9f871b  beacon/security/v1/sbom.pb.cc
+edc7d0456290304af2b3870a8e8458ddf89cff13bb50b44a5ab7b380f00f3b4c  beacon/security/v1/sbom.pb.h

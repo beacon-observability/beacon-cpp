@@ -15,6 +15,9 @@ Increment the:
 
 ## [Unreleased]
 
+* [Beacon] Add opt-in Linux Security findings and loaded-image inventory with
+  independent HTTP/protobuf and unary gRPC export ([#2](https://github.com/beacon-observability/beacon-cpp/issues/2)).
+
 ## [1.30.0] 2026-10-22
 
 This release contains:
