@@ -1,0 +1,8 @@
+repository=https://github.com/beacon-observability/beacon-spec
+commit=bed177330af64af71d044e78f0533bd57c7ae4a8
+wireProfile=beacon-security-proto-v1
+fingerprintVersion=1
+protoc=3.21.12
+protobuf=3.21.12
+generatedDigests=generated.sha256
+inputDigests=SHA256SUMS

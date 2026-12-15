@@ -24,6 +24,7 @@ No prebuilt binaries or package-index packages are published.
 ## Development
 
 - [Development and local build](beacon/README.md)
+- [Opt-in Security findings and runtime inventory](beacon/security/README.md)
 - [Upstream baseline and synchronization](beacon/UPSTREAM.md)
 - [Release prerequisites](beacon/RELEASING.md)
 - [Validation scope and evidence](beacon/VALIDATION.md)

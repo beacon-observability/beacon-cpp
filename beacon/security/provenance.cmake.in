@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+file(READ "@CMAKE_CURRENT_SOURCE_DIR@/spec.lock" metadata)
+file(STRINGS "@CMAKE_CURRENT_SOURCE_DIR@/generated.sha256" entries)
+set(digests "")
+foreach(entry IN LISTS entries)
+  string(REGEX REPLACE "^[0-9a-f]+  " "" path "${entry}")
+  file(SHA256 "@out@/${path}" digest)
+  string(APPEND digests "${digest}  ${path}\n")
+endforeach()
+file(WRITE "@CMAKE_CURRENT_BINARY_DIR@/generated.sha256" "${digests}")
+execute_process(COMMAND "${protoc}" --version RESULT_VARIABLE status
+                OUTPUT_VARIABLE version OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(NOT status EQUAL 0 OR NOT version MATCHES "^libprotoc (.+)$")
+  message(FATAL_ERROR "Cannot determine Security protoc version")
+endif()
+string(REGEX REPLACE "protoc=[^\n]*" "protoc=${CMAKE_MATCH_1}" metadata "${metadata}")
+string(REGEX REPLACE "protobuf=[^\n]*" "protobuf=@Protobuf_VERSION@" metadata "${metadata}")
+file(WRITE "@CMAKE_CURRENT_BINARY_DIR@/spec.lock" "${metadata}")

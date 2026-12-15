@@ -10,6 +10,9 @@ builds below deliberately use a smaller offline configuration and do not superse
 release acceptance. The complete receiver acceptance and selected regression runner
 are documented in [acceptance](acceptance/README.md).
 
+For optional Security builds and the explicit reporting API, see the
+[Security integration guide](security/README.md).
+
 ## Local SDK build
 
 Requirements for this initial check: Linux, a C++17 compiler, CMake 3.16 or later,
