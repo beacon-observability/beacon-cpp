@@ -28,7 +28,7 @@ Profiling, automatic instrumentation, Security, and additional platforms require
 separate implementation and validation before any support claim. No inherited
 upstream publishing workflow is a Beacon release entry point.
 
-## Initial source asset
+## Source asset
 
 With the protocol submodule initialized at its recorded commit, create the archive
 from a clean, committed revision:
@@ -39,8 +39,9 @@ python3 beacon/package_source.py --revision HEAD --output /path/to/release-asset
 
 The packager consumes Git objects rather than working-tree files, bundles only
 the protocol submodule needed for the declared build, normalizes archive metadata,
-and produces `beacon-cpp-0.1.0-source.tar.gz`. Before a later version, update the
-packager's distribution version and repeat acceptance; never overwrite v0.1.0.
+and produces `beacon-cpp-0.1.1-source.tar.gz`. Before a later version, update the
+packager's distribution version and Security producer version, then repeat
+acceptance. Never overwrite a published asset.
 
 Record the full source commit, upstream and protocol commits, dependency/toolchain
 versions, validated scope, regression counts, receiver image digest, artifact hash,

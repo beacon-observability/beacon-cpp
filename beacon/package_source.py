@@ -24,11 +24,11 @@ protocol = root / "third_party/opentelemetry-proto"
 assert git("rev-parse", "HEAD", cwd=protocol).decode().strip() == protocol_revision
 stamp = int(git("show", "-s", "--format=%ct", revision))
 args.output.mkdir(parents=True, exist_ok=True)
-target = args.output / "beacon-cpp-0.1.0-source.tar.gz"
+target = args.output / "beacon-cpp-0.1.1-source.tar.gz"
 with target.open("wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0, filename="") as zipped:
     with tarfile.open(fileobj=zipped, mode="w|") as output:
-        for source, rev, prefix in [(root, revision, "beacon-cpp-0.1.0/"),
-                                    (protocol, protocol_revision, "beacon-cpp-0.1.0/third_party/opentelemetry-proto/")]:
+        for source, rev, prefix in [(root, revision, "beacon-cpp-0.1.1/"),
+                                    (protocol, protocol_revision, "beacon-cpp-0.1.1/third_party/opentelemetry-proto/")]:
             with tarfile.open(fileobj=io.BytesIO(git("archive", "--format=tar", rev, cwd=source))) as archive:
                 for member in archive:
                     entry = copy.copy(member)

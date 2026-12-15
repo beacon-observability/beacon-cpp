@@ -5,17 +5,18 @@ Beacon C++ is an independent downstream of the complete official
 and exporters. It preserves upstream Git history, source layout, package identities,
 and the [Apache-2.0 license](LICENSE).
 
-The first Beacon source release is **[v0.1.0](https://github.com/beacon-observability/beacon-cpp/releases/tag/v0.1.0)**.
-It provides a fixed source archive with checksums and provenance. Release acceptance
-is limited to Linux x86_64, Debian 13, GCC 14.2.0, C++17, ABI v1, static SDK libraries,
+See [Beacon source releases](https://github.com/beacon-observability/beacon-cpp/releases) for published versions.
+Each release includes a source archive, checksums and provenance. The trace build
+targets Linux x86_64, Debian 13, GCC 14.2.0, C++17, ABI v1, static SDK libraries,
 and OTLP/HTTP Protobuf traces to Collector Contrib 0.135.0.
-Applications explicitly integrate the SDK and instrument their source code. This
-source release does not introduce automatic instrumentation, Profiling, or Beacon
-Security. Upstream capabilities and platform claims are not Beacon acceptance evidence.
+Applications explicitly integrate the SDK and instrument their source code. Optional
+[Security Wire v1](beacon/security/README.md) support is off by default. There
+is no automatic instrumentation or Profiling.
+Upstream capabilities and platform claims are not Beacon acceptance evidence.
 
 ## Use the source release
 
-Follow the [versioned installation guide](https://github.com/beacon-observability/beacon-cpp/blob/v0.1.0/beacon/INSTALL.md)
+Follow the [installation guide](beacon/INSTALL.md) included with your release
 for prerequisites, checksum verification, source build, application integration,
 receiver checks, and rollback. Use the manually attached release archive, which
 includes pinned protocol sources; GitHub's automatic source archives omit them.
